@@ -1,44 +1,63 @@
 /**
  * Next.js 미들웨어 — 인증 필요 영역 보호.
  *
- * (app)/* 와 (admin)/* 그룹 접근 시 세션 검증.
- * 미인증 → /login 리다이렉트.
+ * (app)/* 와 (admin)/* 그룹 접근 시 로그인 쿠키(worker JWT)를 worker `/auth/me` 로 검증.
+ * 미인증 → /login 리다이렉트. ADMIN role 확인은 <AuthGuard requireAdmin> 과 worker API 가 담당.
  *
- * 실제 환경에서는 next-auth `withAuth` 미들웨어 사용 권장.
- * 현재는 빌드 검증용 최소 구현.
+ * 쿠키는 lib/api.ts 의 tokenStore 가 localStorage 토큰과 함께 설정/삭제한다.
  */
 import { NextResponse, type NextRequest } from "next/server";
 
-// 현재 인증은 client-side JWT(localStorage) 기반.
-// 미들웨어는 NextAuth 쿠키 검사 방식이라 일치하지 않으므로 보호 경로 비활성.
-// JWT를 httpOnly 쿠키로 마이그레이션 시 아래 배열 복원.
-const PROTECTED_PREFIXES: string[] = [];
+import { TOKEN_COOKIE } from "@/lib/auth-cookie";
 
-export function middleware(req: NextRequest) {
-  const { pathname } = req.nextUrl;
+const PROTECTED_PREFIXES = ["/dashboard", "/jobs", "/settings", "/admin"];
 
-  // 보호 경로가 아니면 통과
-  if (!PROTECTED_PREFIXES.some((p) => pathname.startsWith(p))) {
+// 개발 전용 우회 — production 빌드에서는 값과 무관하게 무시.
+const AUTH_DISABLED =
+  process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_AUTH_DISABLED === "true";
+
+function isProtected(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+function redirectToLogin(req: NextRequest): NextResponse {
+  const url = req.nextUrl.clone();
+  url.pathname = "/login";
+  url.search = "";
+  url.searchParams.set("callbackUrl", req.nextUrl.pathname + req.nextUrl.search);
+  const res = NextResponse.redirect(url);
+  res.cookies.delete(TOKEN_COOKIE);
+  return res;
+}
+
+export async function middleware(req: NextRequest) {
+  if (AUTH_DISABLED || !isProtected(req.nextUrl.pathname)) {
     return NextResponse.next();
   }
 
-  // 세션 토큰 검사 (NextAuth의 next-auth.session-token 쿠키)
-  const sessionToken =
-    req.cookies.get("next-auth.session-token") ??
-    req.cookies.get("__Secure-next-auth.session-token");
+  const token = req.cookies.get(TOKEN_COOKIE)?.value;
+  if (!token) return redirectToLogin(req);
 
-  if (!sessionToken) {
-    const url = req.nextUrl.clone();
-    url.pathname = "/login";
-    url.searchParams.set("callbackUrl", pathname);
-    // 개발 편의: 인증 미구현 단계에서는 통과시킬 수도 있음
-    if (process.env.NEXT_PUBLIC_AUTH_DISABLED === "true") {
-      return NextResponse.next();
-    }
-    return NextResponse.redirect(url);
+  const workerUrl = process.env.WFP_WORKER_URL || "http://localhost:8000";
+  let status: number;
+  try {
+    const res = await fetch(`${workerUrl}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    status = res.status;
+  } catch {
+    status = 502;
   }
 
-  return NextResponse.next();
+  if (status === 200) return NextResponse.next();
+  if (status === 401 || status === 403) return redirectToLogin(req);
+  // worker 장애 — 세션을 지우지 않고 재시도 안내
+  return new NextResponse("인증 서버(worker)에 연결할 수 없습니다. 잠시 후 다시 시도하세요.", {
+    status: 503,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 }
 
 export const config = {

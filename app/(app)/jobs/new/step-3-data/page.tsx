@@ -97,7 +97,7 @@ export default function Step3DataPage() {
                 <p className="text-sm text-destructive">{uploadErr}</p>
               )}
 
-              <Label htmlFor="manual-path" className="pt-2">서버 측 경로 (개발용 — 직접 입력)</Label>
+              <Label htmlFor="manual-path" className="pt-2">서버 측 경로 (본인이 업로드한 파일만 가능)</Label>
               <Input
                 id="manual-path"
                 value={path}
@@ -110,15 +110,16 @@ export default function Step3DataPage() {
             </TabsContent>
 
             <TabsContent value="dir" className="space-y-3 mt-4">
-              <Label htmlFor="dir-path">로컬 디렉토리 경로</Label>
+              <Label htmlFor="dir-path">서버 디렉토리 경로 (관리자 전용)</Label>
               <Input
                 id="dir-path"
                 value={path}
                 onChange={(e) => setPath(e.target.value)}
-                placeholder="/Users/me/docs/"
+                placeholder="docs/ (WFP_DATASET_DIR 기준)"
               />
               <p className="text-xs text-muted-foreground">
                 PDF / DOCX / HTML / MD / TXT 파일을 재귀 스캔하여 텍스트 추출.
+                worker 의 WFP_DATASET_DIR(기본 ~/.wfp/datasets) 하위만 허용.
               </p>
             </TabsContent>
 

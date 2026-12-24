@@ -5,7 +5,10 @@
  * TanStack Query에서 호출되는 fetcher 함수들의 단일 진입점.
  *
  * JWT 토큰은 localStorage에 저장 (간단한 데모 — 운영은 httpOnly 쿠키 권장).
+ * 미들웨어가 페이지 접근을 검증할 수 있도록 같은 값을 쿠키에도 둔다.
  */
+
+import { TOKEN_COOKIE } from "@/lib/auth-cookie";
 
 import type {
   CatalogCreatePayload,
@@ -30,6 +33,12 @@ const TOKEN_KEY = "wfp_access_token";
 // 토큰 관리
 // ─────────────────────────────────────────
 
+function writeTokenCookie(value: string, maxAgeSec: number): void {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie =
+    `${TOKEN_COOKIE}=${value}; Path=/; Max-Age=${maxAgeSec}; SameSite=Lax${secure}`;
+}
+
 export const tokenStore = {
   get(): string | null {
     if (typeof window === "undefined") return null;
@@ -38,10 +47,12 @@ export const tokenStore = {
   set(token: string): void {
     if (typeof window === "undefined") return;
     localStorage.setItem(TOKEN_KEY, token);
+    writeTokenCookie(token, 7 * 24 * 60 * 60); // 실제 만료는 JWT exp 가 결정
   },
   clear(): void {
     if (typeof window === "undefined") return;
     localStorage.removeItem(TOKEN_KEY);
+    writeTokenCookie("", 0);
   },
 };
 

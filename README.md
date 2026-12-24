@@ -32,7 +32,7 @@ cp .env.example .env.local
 | `NEXTAUTH_SECRET` | (필수) | `openssl rand -base64 32`로 생성 |
 | `NEXTAUTH_URL` | `http://localhost:3000` | 콜백 URL 베이스 |
 | `GRADIO_BASE_URL` | `http://localhost:7860` | Playground iframe 출처 |
-| `NEXT_PUBLIC_AUTH_DISABLED` | (없음) | 개발용 — `true`면 미들웨어 인증 우회 |
+| `NEXT_PUBLIC_AUTH_DISABLED` | (없음) | 개발용 — `true`면 미들웨어 인증 우회 (`pnpm dev` 에서만 적용, production 빌드는 무시) |
 
 ### 3. 개발 서버 실행
 
@@ -53,7 +53,7 @@ make dev-worker
 cd ~/Developer/DA\(Python,R,...\)/Finetuning-Pipeline-worker
 cp .env.example .env   # 최초 1회, SUPERVISOR_ID/PASSWORD 설정
 source .venv/bin/activate
-uvicorn wfp_worker.server:app --port 8000 --reload
+WFP_ENV=development uvicorn wfp_worker.server:app --port 8000 --reload
 ```
 
 ### 5. 빌드 / 타입체크
@@ -214,6 +214,7 @@ const ws = new JobProgressWS(jobId, {
 ws.connect();
 ```
 
+연결 직후 첫 메시지로 JWT 를 보내 인증한다 (소유자/ADMIN 만). close code 4401/4403/4404 는 재연결하지 않음.
 dev 환경에서는 직접 `ws://localhost:8000/ws/{id}`로 연결.
 운영 환경에서는 NestJS gateway에 WS 프록시 라우트 추가 필요.
 
@@ -294,7 +295,8 @@ Finetuning-Pipeline-frontend/
 
 ## 개발 팁
 
-- 인증 우회: `.env.local`에 `NEXT_PUBLIC_AUTH_DISABLED=true` 설정 시 미들웨어 통과.
+- 인증 우회: `.env.local`에 `NEXT_PUBLIC_AUTH_DISABLED=true` 설정 시 미들웨어 통과 (`pnpm dev` 전용). `AuthGuard` 와 worker API 인증은 그대로 적용.
+- 페이지 보호: `middleware.ts` 가 `/dashboard` `/jobs` `/settings` `/admin` 요청마다 `wfp_access_token` 쿠키를 worker `/auth/me` 로 검증. worker 가 꺼져 있으면 503.
 - 세션 만료(401): API 호출 시 기존 토큰이 있으면 자동으로 `/login`으로 리다이렉트. 토큰 만료 기본 7일.
 - 모델 카탈로그: 현재 클라이언트 하드코딩(`FALLBACK_MODELS`). 운영 시 Finetuning-Pipeline-worker `/models?section=...` 엔드포인트 추가 필요.
 - WebSocket 디버깅: 브라우저 개발자 도구 → Network → WS 탭에서 메시지 확인.
@@ -327,7 +329,7 @@ Finetuning-Pipeline-frontend/
 
 ### 인증 가드 (NEW)
 
-- **`components/auth-guard.tsx`** — 클라이언트 사이드 가드. JWT 가 localStorage 기반이라 Next 미들웨어가 직접 검사 못 함 → 레이아웃에서 사용.
+- **`components/auth-guard.tsx`** — 클라이언트 사이드 가드. 서버 측 미들웨어 검증에 더해 role 확인과 401 처리를 레이아웃에서 담당.
   - 토큰 없음 → `/login?callbackUrl=현재경로` 리다이렉트.
   - `/auth/me` 호출 → 401 시 `lib/api.ts` 의 `request()` 가 자동 리다이렉트.
   - `requireAdmin` prop → `role !== "ADMIN"` 일 때 403 안내 화면.

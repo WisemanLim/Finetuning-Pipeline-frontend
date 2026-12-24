@@ -5,7 +5,11 @@
  * 자동 재연결 + ping/pong 처리 + onmessage 콜백.
  */
 
+import { tokenStore } from "@/lib/api";
 import type { ProgressEvent } from "@/types/api";
+
+/** worker 가 인증/권한/미존재로 닫을 때의 close code — 재연결해도 같은 결과. */
+const FATAL_CLOSE_CODES = new Set([4401, 4403, 4404]);
 
 /**
  * WS base URL 결정.
@@ -57,9 +61,15 @@ export class JobProgressWS {
   connect(): void {
     this.ws = new WebSocket(`${resolveWsBase()}/ws/${this.jobId}`);
 
-    this.ws.onopen = () => this.opts.onOpen?.();
-    this.ws.onclose = () => {
+    const ws = this.ws;
+    ws.onopen = () => {
+      // 첫 메시지로 JWT 인증 (URL 에 넣으면 접근 로그에 남음)
+      ws.send(JSON.stringify({ token: tokenStore.get() ?? "" }));
+      this.opts.onOpen?.();
+    };
+    this.ws.onclose = (e) => {
       this.opts.onClose?.();
+      if (FATAL_CLOSE_CODES.has(e.code)) return;
       if (!this.closedByUser && this.opts.reconnectMs && this.opts.reconnectMs > 0) {
         this.reconnectTimer = setTimeout(() => this.connect(), this.opts.reconnectMs);
       }

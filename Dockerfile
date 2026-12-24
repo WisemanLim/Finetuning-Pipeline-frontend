@@ -6,7 +6,7 @@
 # -----------------------------------------------------------------------------
 # Stage 1 — deps: 의존성만 설치 (pnpm 캐시 최대 활용)
 # -----------------------------------------------------------------------------
-FROM node:22-alpine AS deps
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS deps
 
 # 빌드 의존성 (sharp 이미지 처리, native modules)
 RUN apk add --no-cache libc6-compat
@@ -15,13 +15,13 @@ RUN corepack enable && corepack prepare pnpm@10.18.0 --activate
 
 WORKDIR /app
 # pnpm v11 설정 파일도 함께 복사 (allowBuilds, .npmrc)
-COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml .npmrc* ./
-RUN CI=true pnpm install --frozen-lockfile || CI=true pnpm install
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc* ./
+RUN CI=true pnpm install --frozen-lockfile
 
 # -----------------------------------------------------------------------------
 # Stage 2 — builder: Next.js standalone 출력
 # -----------------------------------------------------------------------------
-FROM node:22-alpine AS builder
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 RUN corepack enable && corepack prepare pnpm@10.18.0 --activate
 
@@ -42,7 +42,7 @@ RUN pnpm build
 # -----------------------------------------------------------------------------
 # Stage 3 — runner: 슬림 런타임
 # -----------------------------------------------------------------------------
-FROM node:22-alpine AS runner
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runner
 
 WORKDIR /app
 

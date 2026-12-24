@@ -3,8 +3,8 @@
 /**
  * 클라이언트 사이드 인증 가드.
  *
- * JWT 가 localStorage 에 저장돼 Next 미들웨어가 직접 검사할 수 없으므로
- * (app)/(admin) 레이아웃을 이 컴포넌트로 감싸 토큰 + role 을 확인한다.
+ * 페이지 요청은 middleware.ts 가 먼저 검증하고, 이 컴포넌트는 (app)/(admin)
+ * 레이아웃에서 토큰 + role 을 확인한다.
  *
  * 토큰 없음 → /login?callbackUrl=현재경로 리다이렉트.
  * /auth/me 401 → request() 가 자동 리다이렉트 (lib/api.ts).
